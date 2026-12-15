@@ -86,6 +86,21 @@ class XiaohongshuParserTest(unittest.TestCase):
         }
         self.assertEqual(parser.get_real_video_url(), "https://sns-video-v2.xhscdn.com/stream/clean_258.mp4")
 
+        # Test EF4/EF5 stream keys & backupUrls fallback
+        parser.note_data = {
+            "video": {
+                "media": {
+                    "stream": {
+                        "EF6": [],
+                        "EF4": [
+                            {"streamType": 258, "streamDesc": "X264_MP4", "masterUrl": "", "backupUrls": ["http://sns-video-v28.xhscdn.com/stream/ef4_backup.mp4"]}
+                        ]
+                    }
+                }
+            }
+        }
+        self.assertEqual(parser.get_real_video_url(), "https://sns-video-v28.xhscdn.com/stream/ef4_backup.mp4")
+
     def test_cookie_injection_in_headers(self):
         from unittest.mock import Mock, patch
         import os

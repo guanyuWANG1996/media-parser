@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "media-dl"
+version = "0.2.0"
+description = "Standalone watermark-free short-video downloader CLI for Douyin, Xiaohongshu, and WeChat Channels"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "requests>=2.31.0",
+    "beautifulsoup4>=4.12.0",
+    "lxml>=5.0.0",
+    "mini-racer>=0.12.0",
+    "pycryptodome>=3.20.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+web = [
+    "Flask>=3.0.0",
+    "Flask-Cors>=5.0.0",
+    "gunicorn>=23.0.0",
+]
+
+[project.scripts]
+media-dl = "media_dl.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["media_dl*", "src*", "configs*", "utils*"]

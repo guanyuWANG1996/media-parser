@@ -1147,6 +1147,18 @@ class DouyinParserTest(unittest.TestCase):
         self.assertIn("ratio=1080p", url)
         self.assertNotIn("ratio=720p", url)
 
+    def test_extract_best_url_prefers_douyinvod_over_play_endpoint(self):
+        """存在 douyinvod CDN 时优先选择 douyinvod，避免 aweme/v1/play 返回 HTML"""
+        play_addr = {
+            "url_list": [
+                "https://v26-web.douyinvod.com/abc/video.mp4",
+                "https://v3-web.douyinvod.com/def/video.mp4",
+                "https://api-play-hl.amemv.com/aweme/v1/play/?video_id=123",
+            ]
+        }
+        url = DouyinParser._extract_best_url_from_play_addr(play_addr)
+        self.assertEqual(url, "https://v26-web.douyinvod.com/abc/video.mp4")
+
 
 if __name__ == "__main__":
     unittest.main()

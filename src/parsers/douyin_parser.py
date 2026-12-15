@@ -922,7 +922,8 @@ class DouyinParser(BaseParser):
         """
         从 play_addr 字典中提取最佳播放链接。
         play_addr_list 结构通常为：[主CDN节点, 备用CDN节点, 抖音官方源站URL]
-        优先取源站 URL（如列表中有 3 个或更多元素，取 index 2），否则取第 1 个。
+        优先取 douyinvod CDN；源站 aweme/v1/play 在直连下载时经常被拦成 HTML。
+        同时自动将 /playwm/ 替换为 /play/，并将 ratio=720p 升级为 ratio=1080p。
         若 url_list 缺失但存在 uri，则自动格式化为 iesdouyin 播放端点。
         """
         if not play_addr_dict or not isinstance(play_addr_dict, dict):
@@ -930,11 +931,18 @@ class DouyinParser(BaseParser):
         target_url = None
         url_list = play_addr_dict.get('url_list') or play_addr_dict.get('download_url_list') or []
         if isinstance(url_list, list) and url_list:
-            valid_urls = [u for u in url_list if isinstance(u, str) and u.strip()]
-            if len(valid_urls) >= 3 and valid_urls[2]:
-                target_url = valid_urls[2]
-            elif valid_urls:
-                target_url = valid_urls[0]
+            valid_urls = [u.strip() for u in url_list if isinstance(u, str) and u.strip()]
+            if valid_urls:
+                vod_urls = [u for u in valid_urls if "douyinvod.com" in u]
+                if vod_urls:
+                    target_url = vod_urls[0]
+                else:
+                    non_play = [u for u in valid_urls if "aweme/v1/play" not in u]
+                    pool = non_play or valid_urls
+                    if len(pool) >= 3 and pool[2]:
+                        target_url = pool[2]
+                    else:
+                        target_url = pool[0]
         if target_url:
             if '/playwm/' in target_url:
                 target_url = target_url.replace('/playwm/', '/play/')

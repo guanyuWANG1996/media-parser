@@ -228,19 +228,36 @@ class XiaohongshuParser(BaseParser):
                 except Exception as e:
                     logger.debug(f"解析 mediaV2 失败: {e}")
 
-            # 3. 检查 h264/h265/av1 中的 stream，优先使用无水印流（如 streamType 258 或 301，或 streamDesc X264_MP4）
+            # 3. 检查 stream，兼容 h264/h265/av1 与线上 EF4/EF5/EF6/EF7 键名及 backupUrls，优先使用无水印流
             stream = video_info.get('media', {}).get('stream', {}) or video_info.get('stream', {})
             unwatermarked_candidates = []
             fallback_candidates = []
 
-            for codec in ('h264', 'h265', 'av1'):
-                codec_list = stream.get(codec, [])
+            if isinstance(stream, list):
+                groups = {"": stream}
+            elif isinstance(stream, dict):
+                groups = stream
+            else:
+                groups = {}
+
+            preferred_keys = ('h264', 'EF4', 'h265', 'EF5', 'av1', 'EF6', 'h266', 'EF7')
+            ordered_keys = []
+            for k in list(preferred_keys) + list(groups.keys()):
+                if k not in ordered_keys:
+                    ordered_keys.append(k)
+
+            for codec in ordered_keys:
+                codec_list = groups.get(codec, [])
                 if not isinstance(codec_list, list):
                     continue
                 for item in codec_list:
                     if not isinstance(item, dict):
                         continue
-                    master_url = item.get('masterUrl', '')
+                    master_url = item.get('masterUrl') or ''
+                    if not master_url:
+                        backups = item.get('backupUrls') or []
+                        if isinstance(backups, list):
+                            master_url = next((u for u in backups if isinstance(u, str) and u.strip()), '')
                     if not master_url:
                         continue
                     clean_url = self._ensure_https(master_url)

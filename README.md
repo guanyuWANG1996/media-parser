@@ -1,3 +1,46 @@
+## `media-dl` 独立短视频下载 CLI（Fork 增强）
+
+本仓库在原 `media-parser` 解析能力之上，封装了完全解耦的本地命令行工具 **`media-dl`**，支持从 **抖音、小红书、微信视频号**（移动端分享口令与 PC 端网页链接）一键解析并下载无水印 MP4，并输出结构化 JSON。
+
+### 核心能力
+- **抖音**：走 Mobile Feed API，**100% 免 Cookie**；优先选择 `douyinvod.com` CDN，支持 `v.douyin.com` 短链及 PC 端 `modal_id=` 链接。
+- **小红书**：自动解密读取本机 macOS Chrome `Cookies`（支持 Chrome DB v24+），单跳展开 `xhslink.com`/`xhslink.cn` 短链，兼容 `EF4`/`EF5` 流键名与 `backupUrls` 兜底。
+- **微信视频号**：自动解密读取本机 macOS Chrome 腾讯元宝 Cookie（`.tencent.com` 的 `hy_user`/`hy_token`），无需手动复制粘贴 Cookie。
+- **强校验与规范命名**：前 64 字节强制校验 `ftyp` MP4 魔数（拦截封面图/HTML 错误页），保存为纯 ASCII 路径 `{MEDIA_DIR}/{dy|xhs|sph}_{video_id}.mp4`。
+- **内置可复用原子 Skill**：见 [`skills/media-download/SKILL.md`](skills/media-download/SKILL.md)。
+
+### 安装与换机迁移步骤（macOS）
+
+```bash
+# 1. 克隆仓库到纯英文路径
+git clone https://github.com/guanyuWANG1996/media-parser.git ~/Documents/media-parser
+cd ~/Documents/media-parser
+
+# 2. 创建独立虚拟环境并安装 CLI
+python3 -m venv .venv
+.venv/bin/pip install -e .
+mkdir -p ~/.local/bin
+ln -sf "$(pwd)/.venv/bin/media-dl" ~/.local/bin/media-dl
+
+# 3. 创建本机配置文件（不提交到 Git；MEDIA_DIR 必须为纯英文 ASCII 路径）
+mkdir -p ~/.config/media-dl ~/.local/share/media-dl/videos
+cat > ~/.config/media-dl/config.env <<'EOF'
+MEDIA_DIR=/Users/<your-username>/.local/share/media-dl/videos
+# 可选：指定 Chrome Profile 目录名（如 Default / Profile 1），留空则自动扫描
+CHROME_PROFILE=
+EOF
+
+# 4. 在本机 Chrome 登录小红书与腾讯元宝后，自检配置与鉴权状态
+media-dl check-auth
+
+# 5. 下载测试（直接传入裸链接或整段分享口令）
+media-dl "https://v.douyin.com/ks4r5DVDzws/"
+```
+
+> 首次在 macOS 读取 `Chrome Safe Storage` 时，系统可能弹出钥匙串授权框，点击 **“始终允许”** 即可。下载的视频文件保留在 `MEDIA_DIR` 中，按需手动清理。
+
+---
+
 <div align="center">
 <img src="static/images/logo.png" width="360" height="auto" alt="Media-Parser Logo">
 
