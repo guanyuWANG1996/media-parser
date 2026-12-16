@@ -41,15 +41,55 @@ class MediaDLHelperTests(unittest.TestCase):
         self.assertEqual(vid, "7686035881047657737")
         self.assertEqual(_build_canonical_url("dy", vid, dy_modal), "https://www.douyin.com/video/7686035881047657737")
 
-        xhs_url = "https://www.xiaohongshu.com/discovery/item/69cd0861000000001a033d54?xsec_token=abc"
+        xhs_url = "https://www.xiaohongshu.com/discovery/item/69cd0861000000001a033d54?xsec_token=abc&xsec_source=pc_search&foo=bar"
         xid = _extract_video_id("xhs", xhs_url)
         self.assertEqual(xid, "69cd0861000000001a033d54")
-        self.assertEqual(_build_canonical_url("xhs", xid, xhs_url), "https://www.xiaohongshu.com/explore/69cd0861000000001a033d54")
+        self.assertEqual(
+            _build_canonical_url("xhs", xid, xhs_url),
+            "https://www.xiaohongshu.com/explore/69cd0861000000001a033d54?xsec_token=abc&xsec_source=pc_search",
+        )
+        # Preserve original xhslink short URL when provided
+        self.assertEqual(
+            _build_canonical_url("xhs", xid, xhs_url, source_url="https://xhslink.com/o/5V1bJFz1Wqw"),
+            "https://xhslink.com/o/5V1bJFz1Wqw",
+        )
 
         sph_url = "https://weixin.qq.com/sph/ABEbBdEvL6"
         sid = _extract_video_id("sph", sph_url)
         self.assertEqual(sid, "ABEbBdEvL6")
         self.assertEqual(_build_canonical_url("sph", sid, sph_url), "https://weixin.qq.com/sph/ABEbBdEvL6")
+
+    def test_xhs_parser_prefers_stream_with_audio_over_silent_ef5(self):
+        from src.parsers.xiaohongshu_parser import XiaohongshuParser
+
+        parser = object.__new__(XiaohongshuParser)
+        parser.note_data = {
+            "video": {
+                "media": {
+                    "stream": {
+                        "EF4": [
+                            {
+                                "videoCodec": "EF4",
+                                "audioCodec": "aac",
+                                "audioChannels": 2,
+                                "streamType": 259,
+                                "masterUrl": "https://cdn.example.com/ef4_with_audio.mp4",
+                            }
+                        ],
+                        "EF5": [
+                            {
+                                "videoCodec": "EF5",
+                                "audioCodec": None,
+                                "audioChannels": 0,
+                                "streamType": 3117,
+                                "masterUrl": "https://cdn.example.com/ef5_video_only.mp4",
+                            }
+                        ],
+                    }
+                }
+            }
+        }
+        self.assertEqual(parser.get_real_video_url(), "https://cdn.example.com/ef4_with_audio.mp4")
 
     def test_clean_title_falls_back_to_description_first_line(self):
         title, desc = _clean_title_and_desc("", "第一行标题\n第二行详情")

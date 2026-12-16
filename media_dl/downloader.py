@@ -13,7 +13,7 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import requests
 
@@ -196,11 +196,32 @@ def _extract_video_id(platform: str, resolved_url: str, parser: Any = None) -> s
     return _sanitize_id("", resolved_url)
 
 
-def _build_canonical_url(platform: str, video_id: str, resolved_url: str) -> str:
+def _build_canonical_url(
+    platform: str,
+    video_id: str,
+    resolved_url: str,
+    source_url: str = "",
+) -> str:
     if platform == "dy" and video_id.isdigit():
         return f"https://www.douyin.com/video/{video_id}"
-    if platform == "xhs" and re.fullmatch(r"[0-9a-f]{16,32}", video_id):
-        return f"https://www.xiaohongshu.com/explore/{video_id}"
+    if platform == "xhs":
+        # Preserve original xhslink short URLs so users can click directly without xsec_token loss.
+        src_host = (urlparse(source_url).hostname or "").lower() if source_url else ""
+        if src_host in ("xhslink.com", "xhslink.cn"):
+            return source_url
+        if re.fullmatch(r"[0-9a-f]{16,32}", video_id):
+            base = f"https://www.xiaohongshu.com/explore/{video_id}"
+            # Keep xsec_token / xsec_source if present; without xsec_token XHS returns "无法浏览".
+            qs_resolved = parse_qs(urlparse(resolved_url).query)
+            qs_source = parse_qs(urlparse(source_url).query) if source_url else {}
+            kept: list[tuple[str, str]] = []
+            for key in ("xsec_token", "xsec_source"):
+                vals = qs_resolved.get(key) or qs_source.get(key)
+                if vals and vals[0]:
+                    kept.append((key, vals[0]))
+            if kept:
+                return f"{base}?{urlencode(kept)}"
+            return base
     if platform == "sph" and "/sph/" in resolved_url:
         return f"https://weixin.qq.com/sph/{video_id}"
     return resolved_url
@@ -329,26 +350,32 @@ def _download_verified_mp4(
 
 
 def _collect_xhs_candidate_urls(parser: Any, primary_url: str | None) -> list[str]:
-    urls: list[str] = []
+    audio_urls: list[str] = []
+    silent_urls: list[str] = []
     if primary_url:
-        urls.append(primary_url)
+        audio_urls.append(primary_url)
     note_data = getattr(parser, "note_data", None)
     if not isinstance(note_data, dict):
-        return urls
+        return audio_urls
     stream = (note_data.get("video") or {}).get("media", {}).get("stream") or {}
     if isinstance(stream, dict):
         for key in ("h264", "EF4", "h265", "EF5", "av1", "EF6", "h266", "EF7"):
             for item in stream.get(key) or []:
                 if not isinstance(item, dict):
                     continue
+                explicit_no_audio = (
+                    item.get("audioChannels") == 0
+                    or ("audioCodec" in item and not item.get("audioCodec") and not item.get("audioChannels"))
+                )
+                target = silent_urls if explicit_no_audio else audio_urls
                 for u in [item.get("masterUrl"), *(item.get("backupUrls") or [])]:
                     if isinstance(u, str) and u.strip():
                         clean = u.strip().replace("\\u002F", "/")
                         if clean.startswith("http://"):
                             clean = "https://" + clean[7:]
-                        if clean not in urls:
-                            urls.append(clean)
-    return urls
+                        if clean not in audio_urls and clean not in silent_urls:
+                            target.append(clean)
+    return audio_urls + silent_urls
 
 
 def _check_yuanbao_auth_expired(cookie_header: str, test_url: str) -> bool:
@@ -505,7 +532,7 @@ def download_media(
         parser = parser_cls(resolved_url)
         video_id = _extract_video_id(platform, resolved_url, parser)
         video_key = f"{platform.upper()}_{video_id}"
-        canonical_url = _build_canonical_url(platform, video_id, resolved_url)
+        canonical_url = _build_canonical_url(platform, video_id, resolved_url, source_url=source_url)
 
         title, description = _clean_title_and_desc(
             parser.get_title_content(),

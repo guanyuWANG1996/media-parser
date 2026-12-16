@@ -12,10 +12,10 @@ Atomic, business-agnostic skill for parsing and downloading watermark-free video
 - Local `media-dl` CLI installed in `PATH` (`which media-dl`).
 - Optional config file at `~/.config/media-dl/config.env`:
   ```env
-  MEDIA_DIR=/Users/<user>/.local/share/media-dl/videos
+  MEDIA_DIR=/Users/<user>/Downloads/benchmark-videos
   CHROME_PROFILE=Profile 1
   ```
-- **Important**: `MEDIA_DIR` MUST be a pure ASCII path (no Chinese characters) so downstream multimodal CLIs (such as `agy`) can attach the `.mp4` reliably.
+- **Important**: `MEDIA_DIR` MUST be a pure ASCII path (no Chinese characters) so downstream multimodal CLIs (such as `agy`) can read the `.mp4` reliably.
 
 ## Commands
 

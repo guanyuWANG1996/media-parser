@@ -228,10 +228,13 @@ class XiaohongshuParser(BaseParser):
                 except Exception as e:
                     logger.debug(f"解析 mediaV2 失败: {e}")
 
-            # 3. 检查 stream，兼容 h264/h265/av1 与线上 EF4/EF5/EF6/EF7 键名及 backupUrls，优先使用无水印流
+            # 3. 检查 stream，兼容 h264/h265/av1 与线上 EF4/EF5/EF6/EF7 键名及 backupUrls，
+            # 优先选择含音轨的视频流（避免选到 EF5 等 audioCodec=None / audioChannels=0 的无声纯视频分片）
             stream = video_info.get('media', {}).get('stream', {}) or video_info.get('stream', {})
-            unwatermarked_candidates = []
-            fallback_candidates = []
+            audio_unwatermarked = []
+            audio_fallback = []
+            silent_unwatermarked = []
+            silent_fallback = []
 
             if isinstance(stream, list):
                 groups = {"": stream}
@@ -264,17 +267,31 @@ class XiaohongshuParser(BaseParser):
                     stream_type = item.get('streamType')
                     stream_desc = item.get('streamDesc', '')
 
-                    if stream_type in (258, 301) or "X264_MP4" in stream_desc:
-                        unwatermarked_candidates.append(clean_url)
-                    elif stream_type not in (259, 309):
-                        unwatermarked_candidates.append(clean_url)
-                    else:
-                        fallback_candidates.append(clean_url)
+                    # 显式标注无声道或无音频编码的流（如 DASH 纯视频分片 EF5）降级为最后兜底
+                    explicit_no_audio = (
+                        item.get('audioChannels') == 0
+                        or ('audioCodec' in item and not item.get('audioCodec') and not item.get('audioChannels'))
+                    )
+                    is_unwatermarked = (
+                        stream_type in (258, 301)
+                        or "X264_MP4" in stream_desc
+                        or stream_type not in (259, 309)
+                    )
 
-            if unwatermarked_candidates:
-                return unwatermarked_candidates[0]
-            if fallback_candidates:
-                return fallback_candidates[0]
+                    if not explicit_no_audio:
+                        if is_unwatermarked:
+                            audio_unwatermarked.append(clean_url)
+                        else:
+                            audio_fallback.append(clean_url)
+                    else:
+                        if is_unwatermarked:
+                            silent_unwatermarked.append(clean_url)
+                        else:
+                            silent_fallback.append(clean_url)
+
+            for bucket in (audio_unwatermarked, audio_fallback, silent_unwatermarked, silent_fallback):
+                if bucket:
+                    return bucket[0]
             return None
         except Exception as e:
             logger.error(f"获取小红书视频真实地址异常: {e}")

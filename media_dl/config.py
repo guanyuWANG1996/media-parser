@@ -9,7 +9,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 DEFAULT_CONFIG_PATH = Path.home() / ".config" / "media-dl" / "config.env"
-DEFAULT_MEDIA_DIR = Path.home() / ".local" / "share" / "media-dl" / "videos"
+DEFAULT_MEDIA_DIR = Path.home() / "Downloads" / "benchmark-videos"
 
 
 @dataclass(frozen=True)

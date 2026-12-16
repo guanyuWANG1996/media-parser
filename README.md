@@ -1,18 +1,26 @@
 ## `media-dl` 独立短视频下载 CLI（Fork 增强）
 
-本仓库在原 `media-parser` 解析能力之上，封装了完全解耦的本地命令行工具 **`media-dl`**，支持从 **抖音、小红书、微信视频号**（移动端分享口令与 PC 端网页链接）一键解析并下载无水印 MP4，并输出结构化 JSON。
+本仓库在原 `media-parser` 解析能力之上，封装了完全解耦的本地命令行工具 **`media-dl`**，支持从 **抖音、小红书、微信视频号**（移动端分享口令与 PC 端网页链接）一键解析并下载无水印 MP4，并输出结构化 JSON，供人类或 AI Agent（如 `agy` / Multica）直接消费。
+
+> **维护警示（Fork 独立演进）**：上游 `ucmao/media-parser` 曾公告可能在 2027-01-01 前移除大部分解析器代码，**请勿盲目 `git pull` 覆盖本 Fork**；如需同步上游改动，务必先 `git fetch` 并按文件审阅 diff。
+
+### 相对上游的改动边界
+- **新增独立包**：`media_dl/`（`cli.py`、`config.py`、`chrome_cookies.py`、`downloader.py`）、`pyproject.toml`、`skills/media-download/SKILL.md`、`tests/test_media_dl.py`。
+- **仅 2 处底层 Parser 增强**（其余 48 平台与 Flask/Docker 原生能力完全未动）：
+  1. `src/parsers/douyin_parser.py`：优先选择 `douyinvod.com` 稳定直链 CDN，并保持 `/playwm/ -> /play/` 与 `720p -> 1080p` 去水印升级。
+  2. `src/parsers/xiaohongshu_parser.py`：兼容线上 `EF4`/`EF5`/`EF6`/`EF7` 流键名与 `backupUrls` 兜底，并**强制优先选择含音轨的视频流**（过滤 `audioCodec=None / audioChannels=0` 的纯视频分片）。
 
 ### 核心能力
-- **抖音**：走 Mobile Feed API，**100% 免 Cookie**；优先选择 `douyinvod.com` CDN，支持 `v.douyin.com` 短链及 PC 端 `modal_id=` 链接。
-- **小红书**：自动解密读取本机 macOS Chrome `Cookies`（支持 Chrome DB v24+），单跳展开 `xhslink.com`/`xhslink.cn` 短链，兼容 `EF4`/`EF5` 流键名与 `backupUrls` 兜底。
-- **微信视频号**：自动解密读取本机 macOS Chrome 腾讯元宝 Cookie（`.tencent.com` 的 `hy_user`/`hy_token`），无需手动复制粘贴 Cookie。
-- **强校验与规范命名**：前 64 字节强制校验 `ftyp` MP4 魔数（拦截封面图/HTML 错误页），保存为纯 ASCII 路径 `{MEDIA_DIR}/{dy|xhs|sph}_{video_id}.mp4`。
+- **抖音**：走 Mobile Feed API，**100% 免 Cookie**；支持 `v.douyin.com` 短链及 PC 端 `modal_id=` 搜索/主页链接。
+- **小红书**：自动解密读取本机 macOS Chrome `Cookies`（支持 Chrome DB v24+ 32 字节前缀），单跳展开 `xhslink.com`/`xhslink.cn` 短链避免风控重定向，自动保留原短链或 `xsec_token` 确保 `canonical_url` 可点击直达。
+- **微信视频号**：自动解密读取本机 macOS Chrome 腾讯元宝 Cookie（`.tencent.com` 域下的 `hy_user`/`hy_token`），无需手动复制粘贴 Cookie。
+- **强校验与规范命名**：前 64 字节强制校验 `ftyp` MP4 魔数（拦截封面图/HTML 错误页），平铺保存为纯 ASCII 路径 `{MEDIA_DIR}/{dy|xhs|sph}_{video_id}.mp4`。
 - **内置可复用原子 Skill**：见 [`skills/media-download/SKILL.md`](skills/media-download/SKILL.md)。
 
 ### 安装与换机迁移步骤（macOS）
 
 ```bash
-# 1. 克隆仓库到纯英文路径
+# 1. 克隆个人 Fork 到纯英文路径
 git clone https://github.com/guanyuWANG1996/media-parser.git ~/Documents/media-parser
 cd ~/Documents/media-parser
 
@@ -23,9 +31,9 @@ mkdir -p ~/.local/bin
 ln -sf "$(pwd)/.venv/bin/media-dl" ~/.local/bin/media-dl
 
 # 3. 创建本机配置文件（不提交到 Git；MEDIA_DIR 必须为纯英文 ASCII 路径）
-mkdir -p ~/.config/media-dl ~/.local/share/media-dl/videos
+mkdir -p ~/.config/media-dl ~/Downloads/benchmark-videos
 cat > ~/.config/media-dl/config.env <<'EOF'
-MEDIA_DIR=/Users/<your-username>/.local/share/media-dl/videos
+MEDIA_DIR=/Users/<your-username>/Downloads/benchmark-videos
 # 可选：指定 Chrome Profile 目录名（如 Default / Profile 1），留空则自动扫描
 CHROME_PROFILE=
 EOF
@@ -37,7 +45,30 @@ media-dl check-auth
 media-dl "https://v.douyin.com/ks4r5DVDzws/"
 ```
 
-> 首次在 macOS 读取 `Chrome Safe Storage` 时，系统可能弹出钥匙串授权框，点击 **“始终允许”** 即可。下载的视频文件保留在 `MEDIA_DIR` 中，按需手动清理。
+> 首次在 macOS 读取 `Chrome Safe Storage` 时，系统可能弹出钥匙串授权框，点击 **“始终允许”** 即可。下载的高清原片保留在 `MEDIA_DIR`（默认 `~/Downloads/benchmark-videos`）中，按需手动清理。
+
+### CLI 参数与 JSON 输出契约
+
+| 命令 / 参数 | 说明 |
+| :--- | :--- |
+| `media-dl "<url_or_share_text>"` | 解析并下载视频，成功退出码 `0`，失败退出码 `1`，`stdout` 永远输出纯 JSON |
+| `--dir <ascii_path>` | 本次覆盖下载目录（须为纯 ASCII 路径） |
+| `--chrome-profile <name>` | 指定 Chrome Profile（如 `Default` / `Profile 1`） |
+| `--force` | 忽略本地缓存文件，强制重新下载 |
+| `media-dl check-auth` | 自检配置文件与各平台 Chrome 登录态就绪情况（绝不输出明文 Cookie） |
+
+成功响应关键字段：`ok`, `platform` (`dy|xhs|sph`), `platform_name`, `video_key`, `video_id`, `canonical_url`（可直接点击跳转的原链）, `source_url`, `title`, `description`, `author`, `local_path`, `file_size_bytes`, `duration_sec`, `width`, `height`, `cached`。
+
+### 错误码表与常见排查
+
+| `error_code` | 原因 | 排查与处理 |
+| :--- | :--- | :--- |
+| `XHS_AUTH_REQUIRED` | 本机 Chrome 小红书未登录、登录态过期或触发风控拦截（`error_code=300031`） | 在配置对应的 Chrome Profile 打开 `https://www.xiaohongshu.com` 登录并刷新笔记页，再重试 |
+| `YUANBAO_AUTH_REQUIRED` | 本机 Chrome 腾讯元宝未登录或 Cookie 失效（微信视频号解析依赖） | 在 Chrome 打开 `https://yuanbao.tencent.com` 登录，执行 `media-dl check-auth` 确认就绪后重试 |
+| `KEYCHAIN_ERROR` | macOS Keychain 拒绝读取 `Chrome Safe Storage` | 终端手动执行 `security find-generic-password -w -s "Chrome Safe Storage"` 并在弹窗点击「始终允许」 |
+| `IMAGE_ONLY_UNSUPPORTED` | 目标链接为纯图文笔记，不含视频流 | 当前仅支持视频类内容下载 |
+| `INVALID_URL` / `UNSUPPORTED_PLATFORM` | 未识别到链接或非抖音/小红书/视频号链接 | 检查分享文本是否完整 |
+| `PARSE_FAILED` / `DOWNLOAD_FAILED` | 作品已删除、私密、链接过期或 CDN 校验失败 | 在浏览器确认链接是否仍可正常观看；必要时加 `--force` 重试 |
 
 ---
 
